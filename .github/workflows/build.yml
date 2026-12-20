@@ -1,0 +1,54 @@
+name: build-frida-android-arm
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Check out frida
+        uses: actions/checkout@v4
+        with:
+          repository: frida/frida
+          ref: 17.32.1
+          submodules: recursive
+          fetch-depth: 1
+          path: frida
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ninja-build meson pkg-config zip
+
+      - name: Android NDK
+        run: |
+          curl -fsSL -o ndk.zip https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
+          unzip -q ndk.zip
+          echo "ANDROID_NDK_ROOT=$PWD/android-ndk-r27c" >> "$GITHUB_ENV"
+
+      - name: Configure
+        working-directory: frida
+        run: ./configure --host=android-arm
+
+      - name: Build
+        working-directory: frida
+        run: make -j"$(nproc)"
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          find frida/build -maxdepth 3 -type f \( -name 'frida-server*' -o -name 'frida-gadget*' -o -name '*.so' \) -exec cp -v {} out/ \;
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frida-android-arm
+          path: out/
